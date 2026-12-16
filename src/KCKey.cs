@@ -19,7 +19,8 @@ namespace KCKey
         public const int MacLen = 32;
         public const int HeaderLen = 52; // 6 magic + 1 ver + 1 flags + 16 salt + 4 iter + 8 pwdcheck + 16 iv
         public const int DefaultIterations = 150000;
-        public const string Ext = ".KFC";
+        public const string Ext = ".KC";        // 默认输出后缀
+        public const string ExtLegacy = ".KFC";  // 旧版后缀，继续兼容，解密时无需改名
 
         private static readonly byte[] Magic = Encoding.ASCII.GetBytes("KFCKEY");
 
@@ -183,12 +184,12 @@ namespace KCKey
             using (FileStream fin = new FileStream(inPath, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 20))
             {
                 long fileLen = fin.Length;
-                if (fileLen < HeaderLen + MacLen) throw new CorruptFileException("不是有效的 .KFC 加密文件（长度不足）。");
+                if (fileLen < HeaderLen + MacLen) throw new CorruptFileException("不是有效的 KC 加密文件（长度不足），请确认这是 .KC 或 .KFC 文件。");
 
                 byte[] header = new byte[HeaderLen];
                 ReadExactly(fin, header, 0, HeaderLen);
                 for (int i = 0; i < 6; i++)
-                    if (header[i] != Magic[i]) throw new CorruptFileException("不是有效的 .KFC 加密文件（文件标识不匹配）。");
+                    if (header[i] != Magic[i]) throw new CorruptFileException("不是有效的 KC 加密文件（文件标识不匹配），请确认这是 .KC 或 .KFC 文件。");
                 int ver = header[6];
                 if (ver != 1) throw new CorruptFileException("加密文件版本不支持：" + ver);
                 byte flags = header[7];
@@ -476,7 +477,7 @@ namespace KCKey
             head.Controls.Add(t1);
 
             Label t2 = new Label();
-            t2.Text = "文件加密 · 密码即钥匙 · 加密后后缀变为 .KFC";
+            t2.Text = "文件加密 · 密码即钥匙 · 输出 .KC（兼容 .KFC）";
             t2.Font = new Font("Microsoft YaHei UI", 9F);
             t2.ForeColor = Color.FromArgb(255, 220, 226);
             t2.AutoSize = true;
@@ -487,7 +488,7 @@ namespace KCKey
 
             // 模式
             rbEnc = new RadioButton();
-            rbEnc.Text = "加密文件 → .KFC";
+            rbEnc.Text = "加密文件 → .KC";
             rbEnc.Location = new Point(20, y);
             rbEnc.AutoSize = true;
             rbEnc.ForeColor = Fg;
@@ -495,7 +496,7 @@ namespace KCKey
             Controls.Add(rbEnc);
 
             rbDec = new RadioButton();
-            rbDec.Text = "解密 .KFC → 原文件";
+            rbDec.Text = "解密 → 原文件（.KC / .KFC）";
             rbDec.Location = new Point(200, y);
             rbDec.AutoSize = true;
             rbDec.ForeColor = Fg;
@@ -590,7 +591,7 @@ namespace KCKey
             // 选项
             int oy = py + 78;
             chkHide = new CheckBox();
-            chkHide.Text = "隐藏原文件名（.KFC 使用随机文件名）";
+            chkHide.Text = "隐藏原文件名（.KC 使用随机文件名）";
             chkHide.ForeColor = FgDim;
             chkHide.AutoSize = true;
             chkHide.Location = new Point(20, oy);
@@ -630,7 +631,7 @@ namespace KCKey
             Button btnReg = MakeButton("注册右键菜单", PanelBg, Fg);
             btnReg.Location = new Point(410, oy + 76);
             btnReg.Size = new Size(130, 46);
-            btnReg.Click += delegate { ShellMenu.Register(Application.ExecutablePath); Info("已注册右键菜单：\n\n· 任意文件右键 → 「KC 加密」\n· .KFC 文件右键 / 双击 → 「KC 解密」"); };
+            btnReg.Click += delegate { ShellMenu.Register(Application.ExecutablePath); Info("已注册右键菜单：\n\n· 任意文件右键 → 「KC 加密」\n· .KC / .KFC 文件右键 / 双击 → 「KC 解密」"); };
             Controls.Add(btnReg);
 
             Button btnUnreg = MakeButton("注销", PanelBg, Fg);
@@ -670,7 +671,7 @@ namespace KCKey
             chkHide.Visible = enc;
             btnStart.Text = enc ? "开始加密" : "开始解密";
             btnStart.BackColor = enc ? Red : RedDim;
-            lblStatus.Text = enc ? "把要加密的文件拖进来，设置密码后点「开始加密」。" : "把 .KFC 文件拖进来，输入加密时的密码。";
+            lblStatus.Text = enc ? "把要加密的文件拖进来，设置密码后点「开始加密」。" : "把 .KC 或 .KFC 文件拖进来，输入加密时的密码。";
             lblStatus.ForeColor = FgDim;
         }
 
@@ -678,7 +679,7 @@ namespace KCKey
         {
             OpenFileDialog d = new OpenFileDialog();
             d.Multiselect = true;
-            d.Filter = rbDec.Checked ? "KC 加密文件|*.KFC;*.kfc|所有文件|*.*" : "所有文件|*.*";
+            d.Filter = rbDec.Checked ? "KC 加密文件|*.KC;*.KFC;*.kc;*.kfc|所有文件|*.*" : "所有文件|*.*";
             if (d.ShowDialog() == DialogResult.OK) AddFiles(d.FileNames);
         }
 
@@ -888,7 +889,7 @@ namespace KCKey
             string q = "\"" + exe + "\"";
             using (Microsoft.Win32.RegistryKey k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(Base + @"\*\shell\KCKeyEncrypt"))
             {
-                k.SetValue("", "KC 加密（→ .KFC）");
+                k.SetValue("", "KC 加密（→ .KC）");
                 k.SetValue("Icon", q);
                 using (Microsoft.Win32.RegistryKey c = k.CreateSubKey("command"))
                     c.SetValue("", q + " -encrypt \"%1\"");
@@ -908,6 +909,9 @@ namespace KCKey
                         cc.SetValue("", q + " -decrypt \"%1\"");
                 }
             }
+            // 两个后缀都挂上：.KC 是新的，.KFC 是旧版，双击都能解密
+            using (Microsoft.Win32.RegistryKey k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(Base + @"\.KC"))
+                k.SetValue("", "KCKey.EncFile");
             using (Microsoft.Win32.RegistryKey k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(Base + @"\.KFC"))
                 k.SetValue("", "KCKey.EncFile");
         }
@@ -916,6 +920,7 @@ namespace KCKey
         {
             try { Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(Base + @"\*\shell\KCKeyEncrypt", false); } catch { }
             try { Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(Base + @"\KCKey.EncFile", false); } catch { }
+            try { Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(Base + @"\.KC", false); } catch { }
             try { Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(Base + @"\.KFC", false); } catch { }
         }
     }
@@ -1002,11 +1007,20 @@ namespace KCKey
                 catch (Crypto.CorruptFileException) { tamperRejected = true; }
                 catch (Crypto.WrongPasswordException) { tamperRejected = false; }
 
+                // 双后缀兼容：把同一个加密文件改成旧版 .KFC 名字，看能不能照样解开
+                bool kfcOk = false;
+                string legacy = Path.Combine(dir, "旧格式兼容.KFC");
+                File.Copy(enc, legacy, true);
+                string legacyOut = Path.Combine(dir, "out_legacy");
+                Directory.CreateDirectory(legacyOut);
+                string dec2 = Crypto.DecryptFile(legacy, legacyOut, "口令-Passw0rd!", null);
+                kfcOk = File.Exists(dec2) && HashOf(dec2) == hash0;
+
                 string log = string.Format(
-                    "encrypt={0}ms decrypt={1}ms roundtrip_ok={2} wrongpwd_rejected={3} tamper_rejected={4} size={5}",
-                    (int)encMs, (int)decMs, same, wrongRejected, tamperRejected, new FileInfo(enc).Length);
+                    "encrypt={0}ms decrypt={1}ms roundtrip_ok={2} wrongpwd_rejected={3} tamper_rejected={4} kfc_compat={5} size={6}",
+                    (int)encMs, (int)decMs, same, wrongRejected, tamperRejected, kfcOk, new FileInfo(enc).Length);
                 File.WriteAllText(Path.Combine(dir, "result.txt"), log);
-                return (same && wrongRejected && tamperRejected) ? 0 : 1;
+                return (same && wrongRejected && tamperRejected && kfcOk) ? 0 : 1;
             }
             catch (Exception ex)
             {

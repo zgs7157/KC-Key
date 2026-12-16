@@ -1,9 +1,9 @@
-; KC-Key 安装脚本（Inno Setup 6）
+﻿; KC-Key 安装脚本（Inno Setup 6）
 ; 编译：ISCC.exe installer\KCKey_Setup.iss
 ; 特点：默认装到 D 盘、不创建任何快捷方式、自动注册右键菜单、卸载干净
 
 #define AppName "KC-Key 文件加密"
-#define AppVer "1.0.0"
+#define AppVer "1.1.0"
 #define AppExe "KCKey.exe"
 #define AppPub "zgs7157"
 #define AppURL "https://github.com/zgs7157/KC-Key"
@@ -57,13 +57,14 @@ Root: HKCU; Subkey: "Software\Classes\*\shell\KCKeyEncrypt"; ValueType: string; 
 Root: HKCU; Subkey: "Software\Classes\*\shell\KCKeyEncrypt"; ValueType: string; ValueName: "Icon"; ValueData: """{app}\{#AppExe}"""; Flags: uninsdeletekey
 Root: HKCU; Subkey: "Software\Classes\*\shell\KCKeyEncrypt\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#AppExe}"" -encrypt ""%1"""; Flags: uninsdeletekey
 
-; —— .KFC 文件关联（双击即解密）——
+; —— .KC / .KFC 文件关联（双击即解密，两个后缀都认）——
 Root: HKCU; Subkey: "Software\Classes\KCKey.EncFile"; ValueType: string; ValueName: ""; ValueData: "KC 加密文件"; Flags: uninsdeletekey
 Root: HKCU; Subkey: "Software\Classes\KCKey.EncFile\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: """{app}\{#AppExe}"",0"; Flags: uninsdeletekey
 Root: HKCU; Subkey: "Software\Classes\KCKey.EncFile\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#AppExe}"" -decrypt ""%1"""; Flags: uninsdeletekey
 Root: HKCU; Subkey: "Software\Classes\KCKey.EncFile\shell\KCKeyDecrypt"; ValueType: string; ValueName: ""; ValueData: "KC 解密"; Flags: uninsdeletekey
 Root: HKCU; Subkey: "Software\Classes\KCKey.EncFile\shell\KCKeyDecrypt"; ValueType: string; ValueName: "Icon"; ValueData: """{app}\{#AppExe}"""; Flags: uninsdeletekey
 Root: HKCU; Subkey: "Software\Classes\KCKey.EncFile\shell\KCKeyDecrypt\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#AppExe}"" -decrypt ""%1"""; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\.KC"; ValueType: string; ValueName: ""; ValueData: "KCKey.EncFile"; Flags: uninsdeletekey
 Root: HKCU; Subkey: "Software\Classes\.KFC"; ValueType: string; ValueName: ""; ValueData: "KCKey.EncFile"; Flags: uninsdeletekey
 
 [Run]
