@@ -44,7 +44,9 @@ KCKey.exe -encrypt "文件路径"                打开界面并预填（加密�
 KCKey.exe -decrypt "文件路径.KC"             打开界面并预填（解密，.KFC 同样适用）
 KCKey.exe --enc <输入> <输出.KC> <密码>       静默加密
 KCKey.exe --dec <输入.KC|输入.KFC> <输出目录> <密码>   静默解密
-KCKey.exe --selftest                        自检（加解密往返 / 错密码 / 篡改检测）
+KCKey.exe --register [exe路径]                注册右键菜单与 .KC/.KFC 关联（立即生效）
+KCKey.exe --unregister                      注销右键菜单与关联
+KCKey.exe --selftest                        自检（加解密往返 / 错密码 / 篡改检测 / 旧 .KFC 兼容）
 ```
 
 ## 加密格式
@@ -99,6 +101,18 @@ GNU General Public License v3.0，详见 [LICENSE](LICENSE)。
 
 ## 更新日志
 
+### v1.1.1
+
+新增功能：
+
+- 「注册右键菜单」现在会通知资源管理器刷新，注册完立刻生效，不必注销或重启
+- 注册时同时写入 `OpenWithProgids`，`.KC` / `.KFC` 会出现在右键「打开方式」列表里
+- 新增命令行开关 `--register` / `--unregister`，安装程序用它自动完成关联注册
+- 安装包安装完成后自动执行一次关联注册，双击 `.KC` 不再弹「你要如何打开这个文件」
+
+修复问题：
+
+- 修复了一些已知问题
 ### v1.1.0
 
 新增功能：

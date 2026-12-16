@@ -631,7 +631,7 @@ namespace KCKey
             Button btnReg = MakeButton("注册右键菜单", PanelBg, Fg);
             btnReg.Location = new Point(410, oy + 76);
             btnReg.Size = new Size(130, 46);
-            btnReg.Click += delegate { ShellMenu.Register(Application.ExecutablePath); Info("已注册右键菜单：\n\n· 任意文件右键 → 「KC 加密」\n· .KC / .KFC 文件右键 / 双击 → 「KC 解密」"); };
+            btnReg.Click += delegate { ShellMenu.Register(Application.ExecutablePath); Info("已注册并立即生效：\n\n· 任意文件右键 → 「KC 加密（→ .KC）」\n· .KC / .KFC 文件双击或右键 → 「KC 解密」\n· 两个后缀也出现在「打开方式」列表里"); };
             Controls.Add(btnReg);
 
             Button btnUnreg = MakeButton("注销", PanelBg, Fg);
@@ -884,6 +884,16 @@ namespace KCKey
     {
         private const string Base = @"Software\Classes";
 
+        [System.Runtime.InteropServices.DllImport("shell32.dll")]
+        private static extern void SHChangeNotify(int eventId, int flags, IntPtr item1, IntPtr item2);
+
+        // 通知资源管理器：文件关联变了，立刻按新关联处理，不用注销或重启
+        private static void NotifyShell()
+        {
+            try { SHChangeNotify(0x08000000 /*SHCNE_ASSOCCHANGED*/, 0x1000 /*SHCNF_IDLIST*/, IntPtr.Zero, IntPtr.Zero); }
+            catch { }
+        }
+
         public static void Register(string exe)
         {
             string q = "\"" + exe + "\"";
@@ -910,10 +920,16 @@ namespace KCKey
                 }
             }
             // 两个后缀都挂上：.KC 是新的，.KFC 是旧版，双击都能解密
-            using (Microsoft.Win32.RegistryKey k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(Base + @"\.KC"))
-                k.SetValue("", "KCKey.EncFile");
-            using (Microsoft.Win32.RegistryKey k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(Base + @"\.KFC"))
-                k.SetValue("", "KCKey.EncFile");
+            // OpenWithProgids 保证程序也出现在「打开方式」列表里
+            string[] exts = new string[] { ".KC", ".KFC" };
+            foreach (string ext in exts)
+            {
+                using (Microsoft.Win32.RegistryKey k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(Base + "\\" + ext))
+                    k.SetValue("", "KCKey.EncFile");
+                using (Microsoft.Win32.RegistryKey k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(Base + "\\" + ext + "\\OpenWithProgids"))
+                    k.SetValue("KCKey.EncFile", new byte[0], Microsoft.Win32.RegistryValueKind.Binary);
+            }
+            NotifyShell();
         }
 
         public static void Unregister()
@@ -922,6 +938,7 @@ namespace KCKey
             try { Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(Base + @"\KCKey.EncFile", false); } catch { }
             try { Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(Base + @"\.KC", false); } catch { }
             try { Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(Base + @"\.KFC", false); } catch { }
+            NotifyShell();
         }
     }
 
@@ -942,6 +959,12 @@ namespace KCKey
                     if (a0 == "--selftest") { Environment.ExitCode = SelfTest(); return; }
                     if (a0 == "--enc" && args.Length >= 4) { Crypto.EncryptFile(args[1], args[2], args[3], false, null); return; }
                     if (a0 == "--dec" && args.Length >= 4) { Crypto.DecryptFile(args[1], args[2], args[3], null); return; }
+                    if (a0 == "--register")
+                    {
+                        ShellMenu.Register(args.Length >= 2 ? args[1] : Application.ExecutablePath);
+                        return;
+                    }
+                    if (a0 == "--unregister") { ShellMenu.Unregister(); return; }
 
                     if ((a0 == "-encrypt" || a0 == "-decrypt") && args.Length >= 2)
                     {

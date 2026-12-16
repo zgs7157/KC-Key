@@ -3,7 +3,7 @@
 ; 特点：默认装到 D 盘、不创建任何快捷方式、自动注册右键菜单、卸载干净
 
 #define AppName "KC-Key 文件加密"
-#define AppVer "1.1.0"
+#define AppVer "1.1.1"
 #define AppExe "KCKey.exe"
 #define AppPub "zgs7157"
 #define AppURL "https://github.com/zgs7157/KC-Key"
@@ -68,6 +68,8 @@ Root: HKCU; Subkey: "Software\Classes\.KC"; ValueType: string; ValueName: ""; Va
 Root: HKCU; Subkey: "Software\Classes\.KFC"; ValueType: string; ValueName: ""; ValueData: "KCKey.EncFile"; Flags: uninsdeletekey
 
 [Run]
+; 装完立刻让资源管理器按新关联处理（否则要注销/重启才认 .KC）
+Filename: "{app}\{#AppExe}"; Parameters: "--register ""{app}\{#AppExe}"""; Flags: runhidden nowait; StatusMsg: "正在注册文件关联…"
 Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchApp}"; Flags: nowait postinstall skipifsilent
 
 [UninstallDelete]
