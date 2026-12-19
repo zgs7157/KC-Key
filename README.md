@@ -15,12 +15,14 @@
 - **可隐藏原文件名**：`.KC` 用随机名，原名加密存在文件内部，解密后自动还原
 - **双后缀兼容**：新文件输出 `.KC`，旧版 `.KFC` 一样能解，不用改名也不用重新加密
 - **右键菜单**：任意文件右键「KC 加密」，`.KC` / `.KFC` 双击即解密
+- **双击临时解锁**：双击 `.KC` / `.KFC` 只输**一次**密码就直接打开原文件，**关闭查看器窗口后自动重新加密上锁**并删掉临时明文（原文件就地更新，改了内容也一并存回）
+- **联动 OmniView**：打开时自动找本机 OmniView（`dist\OmniView\OmniView.exe`、`OmniView\OmniView.exe` 等），PDF / Office / 表格 / 文本优先交给它看；找不到或格式不支持时回退到系统默认程序
 - **原文件可送回收站**：加密完成后明文不留在原地（可在回收站找回）
 - **大文件流式处理**：边读边加密，不占内存；80 MB 约 1.5 秒
 
 ## 下载与安装
 
-在 [Releases](https://github.com/zgs7157/KC-Key/releases) 下载 `KC-Key_Setup_v1.1.0.exe`：
+在 [Releases](https://github.com/zgs7157/KC-Key/releases) 下载 `KC-Key_Setup_v1.2.0.exe`：
 
 1. 双击安装，默认装到 `D:\APP\KC-Key`（没有 D 盘时自行改路径）
 2. 安装过程自动注册右键菜单和 `.KC` / `.KFC` 文件关联，**不创建桌面 / 开始菜单快捷方式**
@@ -37,11 +39,15 @@
 
 解密时选「解密 → 原文件（.KC / .KFC）」，把文件拖进来、输密码即可还原原文件名。
 
+**临时解锁（双击 `.KC` / `.KFC`）**：弹出「KC-Key 解锁」小窗 → 输入一次密码 → 自动解密到临时目录并用 OmniView（或系统默认程序）打开 → 关闭查看器窗口后自动把文件重新加密回原来的 `.KC` / `.KFC` 并删除明文。查看期间点小窗的「立即上锁」或直接关掉小窗，也会先关查看器再上锁。程序若被异常强杀，下次启动会清理残留的临时明文。
+
 命令行：
 
 ```
 KCKey.exe -encrypt "文件路径"                打开界面并预填（加密）
 KCKey.exe -decrypt "文件路径.KC"             打开界面并预填（解密，.KFC 同样适用）
+KCKey.exe -open "文件路径.KC"                解锁并打开，关闭查看器后自动重新上锁（文件关联即用此入口）
+KCKey.exe --which-viewer                    探测到的 OmniView 路径写入 %TEMP%\kc_viewer.txt
 KCKey.exe --enc <输入> <输出.KC> <密码>       静默加密
 KCKey.exe --dec <输入.KC|输入.KFC> <输出目录> <密码>   静默解密
 KCKey.exe --register [exe路径]                注册右键菜单与 .KC/.KFC 关联（立即生效）
@@ -101,6 +107,20 @@ GNU General Public License v3.0，详见 [LICENSE](LICENSE)。
 
 ## 更新日志
 
+### v1.2.0
+
+新增功能：
+
+- 双击 `.KC` / `.KFC` 只需输入一次密码即直接打开原文件，关闭查看器窗口后自动重新加密上锁并清理临时明文
+- 新增「KC-Key 解锁」小窗：显示打开方式，可「立即上锁」或关窗即锁；明文被编辑过会连同修改一起加密回原文件
+- 与 OmniView 联动：自动探测本机 OmniView，PDF / XLSX / CSV / DOCX / PPTX 等格式优先交给它打开（可用注册表 `HKCU\Software\KCKey` 的 `OmniView` 值或环境变量 `KCKEY_OMNIVIEW` 指定路径）
+- 文件关联与右键菜单新增「KC 解锁打开（关闭后自动上锁）」，「KC 解密」改为「KC 解密（还原为原文件）」
+- 程序异常退出后，下次启动自动清理临时目录里遗留的明文
+- 新增命令行开关 `-open` 与 `--which-viewer`
+
+修复问题：
+
+- 修复了一些已知问题
 ### v1.1.1
 
 新增功能：

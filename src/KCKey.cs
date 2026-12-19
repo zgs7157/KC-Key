@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.Runtime.InteropServices;
@@ -429,6 +430,7 @@ namespace KCKey
         private Button btnGen;
         private ProgressBar pb;
         private Label lblStatus;
+        private Label lblFoot;
         private bool busy = false;
 
         public MainForm(string[] initialFiles, bool decryptMode)
@@ -631,7 +633,7 @@ namespace KCKey
             Button btnReg = MakeButton("注册右键菜单", PanelBg, Fg);
             btnReg.Location = new Point(410, oy + 76);
             btnReg.Size = new Size(130, 46);
-            btnReg.Click += delegate { ShellMenu.Register(Application.ExecutablePath); Info("已注册并立即生效：\n\n· 任意文件右键 → 「KC 加密（→ .KC）」\n· .KC / .KFC 文件双击或右键 → 「KC 解密」\n· 两个后缀也出现在「打开方式」列表里"); };
+            btnReg.Click += delegate { ShellMenu.Register(Application.ExecutablePath); Info("已注册并立即生效：\n\n· 任意文件右键 → 「KC 加密（→ .KC）」\n· .KC / .KFC 双击 → 输一次密码打开，关闭查看器后自动重新上锁\n· .KC / .KFC 右键 → 「KC 解锁打开」「KC 解密（还原为原文件）」\n· 两个后缀也出现在「打开方式」列表里"); };
             Controls.Add(btnReg);
 
             Button btnUnreg = MakeButton("注销", PanelBg, Fg);
@@ -641,13 +643,13 @@ namespace KCKey
             Controls.Add(btnUnreg);
 
             // 底部说明
-            Label foot = new Label();
-            foot.Text = "密码只以 PBKDF2-SHA256 哈希参与运算；忘记密码无法恢复，无后门。";
-            foot.ForeColor = FgDim;
-            foot.AutoSize = false;
-            foot.Location = new Point(20, oy + 132);
-            foot.Size = new Size(650, 22);
-            Controls.Add(foot);
+            lblFoot = new Label();
+            lblFoot.Text = "密码只以 PBKDF2-SHA256 哈希参与运算；忘记密码无法恢复，无后门。";
+            lblFoot.ForeColor = FgDim;
+            lblFoot.AutoSize = false;
+            lblFoot.Location = new Point(20, oy + 132);
+            lblFoot.Size = new Size(650, 22);
+            Controls.Add(lblFoot);
         }
 
         private static Button MakeButton(string text, Color back, Color fore)
@@ -673,6 +675,9 @@ namespace KCKey
             btnStart.BackColor = enc ? Red : RedDim;
             lblStatus.Text = enc ? "把要加密的文件拖进来，设置密码后点「开始加密」。" : "把 .KC 或 .KFC 文件拖进来，输入加密时的密码。";
             lblStatus.ForeColor = FgDim;
+            lblFoot.Text = enc
+                ? "密码只以 PBKDF2-SHA256 哈希参与运算；忘记密码无法恢复，无后门。"
+                : "提示：直接双击 .KC / .KFC 文件，只输一次密码即可打开（优先用 OmniView），关闭查看器后自动重新上锁。";
         }
 
         private void OpenFiles()
@@ -879,6 +884,635 @@ namespace KCKey
         }
     }
 
+    // ================= 临时解锁（双击只输一次密码 → 打开 → 关闭查看器后自动重新上锁） =================
+    internal static class TempUnlock
+    {
+        // OmniView 能直接打开的类型：优先交给它
+        private static readonly string[] OmniExts = new string[] {
+            ".pdf", ".xlsx", ".xlsm", ".csv", ".tsv", ".docx", ".docm", ".pptx", ".pptm", ".txt", ".md", ".markdown"
+        };
+
+        public static string SessionRoot
+        {
+            get { return Path.Combine(Path.Combine(Path.GetTempPath(), "KCKey"), "unlock"); }
+        }
+
+        public static bool OmniSupports(string path)
+        {
+            string ext = (Path.GetExtension(path) ?? "").ToLowerInvariant();
+            foreach (string e in OmniExts) if (e == ext) return true;
+            return false;
+        }
+
+        // 找 OmniView：先看注册表/环境变量，再看与 KC-Key 同级或上级目录，再看各盘常见位置
+        public static string FindOmniView()
+        {
+            try
+            {
+                using (Microsoft.Win32.RegistryKey k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\KCKey"))
+                    if (k != null)
+                    {
+                        string v = k.GetValue("OmniView") as string;
+                        if (!string.IsNullOrEmpty(v) && File.Exists(v)) return v;
+                    }
+            }
+            catch { }
+
+            List<string> cands = new List<string>();
+            try
+            {
+                string env = Environment.GetEnvironmentVariable("KCKEY_OMNIVIEW");
+                if (!string.IsNullOrEmpty(env)) cands.Add(env);
+            }
+            catch { }
+
+            try
+            {
+                DirectoryInfo appDir = new DirectoryInfo(Path.GetDirectoryName(Application.ExecutablePath));
+                DirectoryInfo parent = appDir.Parent;
+                List<string> roots = new List<string>();
+                if (parent != null) roots.Add(parent.FullName);
+                roots.Add(appDir.FullName);
+                string[] subs = new string[] { "OmniView", @"OmniView\dist\OmniView", @"OmniView\release", @"OmniView\build\OmniView" };
+                foreach (string root in roots)
+                    foreach (string sub in subs)
+                        cands.Add(Path.Combine(root, sub + "\\OmniView.exe"));
+            }
+            catch { }
+
+            try
+            {
+                foreach (DriveInfo d in DriveInfo.GetDrives())
+                {
+                    if (d.DriveType != DriveType.Fixed) continue;
+                    string r = d.RootDirectory.FullName;
+                    cands.Add(Path.Combine(r, @"APP\OmniView\dist\OmniView\OmniView.exe"));
+                    cands.Add(Path.Combine(r, @"APP\OmniView\OmniView.exe"));
+                    cands.Add(Path.Combine(r, @"OmniView\dist\OmniView\OmniView.exe"));
+                    cands.Add(Path.Combine(r, @"OmniView\OmniView.exe"));
+                }
+            }
+            catch { }
+
+            try
+            {
+                string la = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+                cands.Add(Path.Combine(la, @"Programs\OmniView\OmniView.exe"));
+            }
+            catch { }
+
+            try
+            {
+                string pathEnv = Environment.GetEnvironmentVariable("PATH") ?? "";
+                foreach (string p in pathEnv.Split(';'))
+                {
+                    string t = p.Trim().Trim('"');
+                    if (t.Length > 0) cands.Add(Path.Combine(t, "OmniView.exe"));
+                }
+            }
+            catch { }
+
+            foreach (string c in cands)
+            {
+                try { if (File.Exists(c)) return Path.GetFullPath(c); }
+                catch { }
+            }
+            return null;
+        }
+
+        // 读加密文件头里的标志位（1 = 隐藏原文件名）
+        public static byte ReadFlags(string encPath)
+        {
+            try
+            {
+                using (FileStream f = new FileStream(encPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+                {
+                    byte[] h = new byte[8];
+                    if (f.Read(h, 0, 8) == 8) return h[7];
+                }
+            }
+            catch { }
+            return 0;
+        }
+
+        // 清理上次异常退出（崩溃 / 被强杀）遗留的明文
+        public static void CleanupStale()
+        {
+            try
+            {
+                if (!Directory.Exists(SessionRoot)) return;
+                foreach (string d in Directory.GetDirectories(SessionRoot))
+                {
+                    try
+                    {
+                        string pidFile = Path.Combine(d, ".pid");
+                        int pid = 0;
+                        if (File.Exists(pidFile)) int.TryParse(File.ReadAllText(pidFile).Trim(), out pid);
+                        bool alive = false;
+                        if (pid > 0)
+                        {
+                            try
+                            {
+                                Process pp = Process.GetProcessById(pid);
+                                alive = !pp.HasExited && pp.ProcessName.ToLowerInvariant() == "kckey";
+                            }
+                            catch { alive = false; }
+                        }
+                        if (!alive) { try { Directory.Delete(d, true); } catch { } }
+                    }
+                    catch { }
+                }
+            }
+            catch { }
+        }
+    }
+
+    // 解锁对话框：输一次密码 → 解密到临时目录 → 用查看器打开 → 查看器关闭后重新加密上锁并删除明文
+    internal class UnlockForm : Form
+    {
+        private static readonly Color Bg = Color.FromArgb(23, 24, 26);
+        private static readonly Color PanelBg = Color.FromArgb(34, 36, 40);
+        private static readonly Color Red = Color.FromArgb(228, 0, 43);
+        private static readonly Color Fg = Color.FromArgb(238, 238, 238);
+        private static readonly Color FgDim = Color.FromArgb(150, 152, 158);
+
+        private readonly string encPath;
+        private TextBox txtPwd;
+        private CheckBox chkShow;
+        private ProgressBar pb;
+        private Label lblFile;
+        private Label lblMsg;
+        private Button btnOk;
+        private Button btnCancel;
+        private System.Windows.Forms.Timer closeTimer;
+
+        private string password;
+        private string sessionDir;
+        private string plainPath;
+        private string viewerLabel = "";
+        private volatile int stage; // 0 输入密码 / 1 解锁中 / 2 查看中 / 3 重锁中 / 4 已上锁
+        private volatile bool lockRequested;
+
+        public UnlockForm(string encPath)
+        {
+            this.encPath = encPath;
+            Text = "KC-Key 解锁";
+            AutoScaleMode = AutoScaleMode.Dpi;
+            AutoScaleDimensions = new SizeF(96F, 96F);
+            ClientSize = new Size(440, 252);
+            FormBorderStyle = FormBorderStyle.FixedSingle;
+            MaximizeBox = false;
+            StartPosition = FormStartPosition.CenterScreen;
+            BackColor = Bg;
+            ForeColor = Fg;
+            Font = new Font("Microsoft YaHei UI", 9F);
+            TopMost = true;
+            try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
+            BuildUi();
+            Shown += delegate { txtPwd.Focus(); };
+            KeyPreview = true;
+            KeyDown += delegate (object s, KeyEventArgs e)
+            {
+                if (e.KeyCode == Keys.Escape && stage == 0) Close();
+            };
+        }
+
+        private void BuildUi()
+        {
+            Panel head = new Panel();
+            head.Dock = DockStyle.Top;
+            head.Height = 56;
+            head.BackColor = Red;
+            Controls.Add(head);
+
+            Label t1 = new Label();
+            t1.Text = "KC-Key 解锁";
+            t1.Font = new Font("Microsoft YaHei UI", 15F, FontStyle.Bold);
+            t1.ForeColor = Color.White;
+            t1.AutoSize = true;
+            t1.Location = new Point(18, 8);
+            head.Controls.Add(t1);
+
+            Label t2 = new Label();
+            t2.Text = "只输一次密码 · 关闭查看器后自动重新上锁";
+            t2.Font = new Font("Microsoft YaHei UI", 8.5F);
+            t2.ForeColor = Color.FromArgb(255, 220, 226);
+            t2.AutoSize = true;
+            t2.Location = new Point(20, 36);
+            head.Controls.Add(t2);
+
+            lblFile = new Label();
+            lblFile.Text = Path.GetFileName(encPath);
+            lblFile.ForeColor = Fg;
+            lblFile.AutoSize = false;
+            lblFile.AutoEllipsis = true;
+            lblFile.Location = new Point(20, 66);
+            lblFile.Size = new Size(400, 20);
+            Controls.Add(lblFile);
+
+            txtPwd = new TextBox();
+            txtPwd.Location = new Point(20, 94);
+            txtPwd.Size = new Size(310, 28);
+            txtPwd.BackColor = PanelBg;
+            txtPwd.ForeColor = Fg;
+            txtPwd.BorderStyle = BorderStyle.FixedSingle;
+            txtPwd.UseSystemPasswordChar = true;
+            txtPwd.KeyDown += delegate (object s, KeyEventArgs e)
+            {
+                if (e.KeyCode == Keys.Enter && stage == 0) { e.SuppressKeyPress = true; BeginUnlock(); }
+            };
+            Controls.Add(txtPwd);
+
+            chkShow = new CheckBox();
+            chkShow.Text = "显示";
+            chkShow.ForeColor = FgDim;
+            chkShow.AutoSize = true;
+            chkShow.Location = new Point(340, 99);
+            chkShow.CheckedChanged += delegate { txtPwd.UseSystemPasswordChar = !chkShow.Checked; };
+            Controls.Add(chkShow);
+
+            pb = new ProgressBar();
+            pb.Location = new Point(20, 132);
+            pb.Size = new Size(400, 6);
+            pb.Style = ProgressBarStyle.Continuous;
+            Controls.Add(pb);
+
+            lblMsg = new Label();
+            lblMsg.Text = "请输入这个文件加密时的密码。";
+            lblMsg.ForeColor = FgDim;
+            lblMsg.AutoSize = false;
+            lblMsg.Location = new Point(20, 146);
+            lblMsg.Size = new Size(400, 42);
+            Controls.Add(lblMsg);
+
+            btnOk = MakeButton("解锁并打开", Red, Color.White);
+            btnOk.Font = new Font("Microsoft YaHei UI", 10.5F, FontStyle.Bold);
+            btnOk.Location = new Point(20, 198);
+            btnOk.Size = new Size(220, 40);
+            btnOk.Click += delegate { OnOk(); };
+            Controls.Add(btnOk);
+
+            btnCancel = MakeButton("取消", PanelBg, Fg);
+            btnCancel.Location = new Point(250, 198);
+            btnCancel.Size = new Size(170, 40);
+            btnCancel.Click += delegate { if (stage == 0) Close(); };
+            Controls.Add(btnCancel);
+
+            closeTimer = new System.Windows.Forms.Timer();
+            closeTimer.Interval = 1400;
+            closeTimer.Tick += delegate { closeTimer.Stop(); Close(); };
+        }
+
+        private static Button MakeButton(string text, Color back, Color fore)
+        {
+            Button b = new Button();
+            b.Text = text;
+            b.BackColor = back;
+            b.ForeColor = fore;
+            b.FlatStyle = FlatStyle.Flat;
+            b.FlatAppearance.BorderSize = 0;
+            b.Cursor = Cursors.Hand;
+            b.Font = new Font("Microsoft YaHei UI", 9.5F);
+            return b;
+        }
+
+        private void OnOk()
+        {
+            if (stage == 0) { BeginUnlock(); return; }
+            if (stage == 2)
+            {
+                btnOk.Enabled = false;
+                btnOk.Text = "正在上锁…";
+                lblMsg.ForeColor = Color.FromArgb(255, 196, 0);
+                lblMsg.Text = "正在关闭查看器并重新加密…";
+                lockRequested = true;
+            }
+            else if (stage == 4) Close();
+        }
+
+        private void BeginUnlock()
+        {
+            string pwd = txtPwd.Text;
+            if (pwd.Length == 0) { lblMsg.ForeColor = Color.FromArgb(255, 150, 120); lblMsg.Text = "请输入密码。"; return; }
+            stage = 1;
+            btnOk.Enabled = false;
+            btnCancel.Enabled = false;
+            txtPwd.Enabled = false;
+            chkShow.Enabled = false;
+            pb.Value = 0;
+            lblMsg.ForeColor = FgDim;
+            lblMsg.Text = "正在校验密码并解密…";
+
+            string dir = null;
+            Thread th = new Thread(delegate ()
+            {
+                try
+                {
+                    dir = Path.Combine(TempUnlock.SessionRoot, Process.GetCurrentProcess().Id.ToString() + "_" + DateTime.Now.Ticks.ToString());
+                    Directory.CreateDirectory(dir);
+                    try { File.WriteAllText(Path.Combine(dir, ".pid"), Process.GetCurrentProcess().Id.ToString()); } catch { }
+                    sessionDir = dir;
+                    string plain = Crypto.DecryptFile(encPath, dir, pwd, ProgressCb);
+                    plainPath = plain;
+                    password = pwd;
+                    try { Invoke((MethodInvoker)delegate { pb.Value = 100; OpenViewer(); }); }
+                    catch { }
+                }
+                catch (Crypto.WrongPasswordException)
+                {
+                    CleanupDir(dir);
+                    try { Invoke((MethodInvoker)delegate { BackToInput("密码错误，请重新输入。", true); }); } catch { }
+                }
+                catch (Exception ex)
+                {
+                    CleanupDir(dir);
+                    try { Invoke((MethodInvoker)delegate { BackToInput(ex.Message, false); }); } catch { }
+                }
+            });
+            th.IsBackground = true;
+            th.Start();
+        }
+
+        private void ProgressCb(long done, long total)
+        {
+            int v = total > 0 ? (int)(done * 100 / total) : 0;
+            if (IsHandleCreated && v >= 0 && v <= 100)
+            {
+                try { BeginInvoke((MethodInvoker)delegate { if (v > pb.Value) pb.Value = v; }); }
+                catch { }
+            }
+        }
+
+        private static void CleanupDir(string dir)
+        {
+            try { if (!string.IsNullOrEmpty(dir) && Directory.Exists(dir)) Directory.Delete(dir, true); } catch { }
+        }
+
+        private void BackToInput(string msg, bool wrongPwd)
+        {
+            stage = 0;
+            btnOk.Enabled = true;
+            btnCancel.Enabled = true;
+            txtPwd.Enabled = true;
+            chkShow.Enabled = true;
+            pb.Value = 0;
+            lblMsg.ForeColor = Color.FromArgb(255, 150, 120);
+            lblMsg.Text = msg;
+            txtPwd.Focus();
+            txtPwd.SelectAll();
+        }
+
+        private void OpenViewer()
+        {
+            stage = 2;
+            txtPwd.Visible = false;
+            chkShow.Visible = false;
+            pb.Visible = false;
+            lblFile.Text = Path.GetFileName(plainPath);
+            lblFile.ForeColor = Fg;
+            lblFile.Location = new Point(20, 92);
+            lblFile.Font = new Font("Microsoft YaHei UI", 11F, FontStyle.Bold);
+            lblMsg.Location = new Point(20, 120);
+            lblMsg.ForeColor = FgDim;
+            lblMsg.Text = "已解锁，正在打开…";
+            btnOk.Enabled = true;
+            btnOk.Text = "立即上锁";
+            btnCancel.Visible = false;
+            btnOk.Location = new Point(110, 198);
+
+            Thread th = new Thread(ViewerLoop);
+            th.IsBackground = true;
+            th.Start();
+        }
+
+        private void SetViewerLabel(string name)
+        {
+            viewerLabel = name;
+            if (IsHandleCreated)
+            {
+                try
+                {
+                    BeginInvoke((MethodInvoker)delegate
+                    {
+                        if (stage != 2) return;
+                        lblMsg.Text = "打开方式：" + viewerLabel + "\n关闭查看器窗口后，会自动把文件重新加密上锁。";
+                    });
+                }
+                catch { }
+            }
+        }
+
+        private void ViewerLoop()
+        {
+            Process p = null;
+            string vname = null;
+
+            try
+            {
+                string omni = TempUnlock.FindOmniView();
+                if (omni != null && TempUnlock.OmniSupports(plainPath))
+                {
+                    try
+                    {
+                        ProcessStartInfo psi = new ProcessStartInfo(omni, "\"" + plainPath + "\"");
+                        psi.UseShellExecute = false;
+                        psi.WorkingDirectory = Path.GetDirectoryName(omni);
+                        p = Process.Start(psi);
+                        if (p != null) vname = "OmniView";
+                    }
+                    catch { p = null; }
+                }
+            }
+            catch { p = null; }
+
+            if (p == null)
+            {
+                try
+                {
+                    ProcessStartInfo psi = new ProcessStartInfo(plainPath);
+                    psi.UseShellExecute = true;
+                    p = Process.Start(psi);
+                    vname = "系统默认程序";
+                }
+                catch { p = null; }
+            }
+            if (p == null)
+            {
+                try
+                {
+                    ProcessStartInfo psi = new ProcessStartInfo("notepad.exe", "\"" + plainPath + "\"");
+                    psi.UseShellExecute = false;
+                    p = Process.Start(psi);
+                    vname = "记事本";
+                }
+                catch { p = null; }
+            }
+
+            if (p == null)
+            {
+                // 完全打不开：直接重新上锁并告知
+                try
+                {
+                    Invoke((MethodInvoker)delegate
+                    {
+                        lblMsg.ForeColor = Color.FromArgb(255, 150, 120);
+                        lblMsg.Text = "没有找到能打开这个文件的程序，正在重新上锁…";
+                    });
+                }
+                catch { }
+                RelockNow("没有能打开该文件的程序");
+                return;
+            }
+
+            SetViewerLabel(vname);
+
+            bool polling = false;
+            if (p != null)
+            {
+                try
+                {
+                    while (!p.HasExited)
+                    {
+                        if (lockRequested)
+                        {
+                            try { p.CloseMainWindow(); } catch { }
+                            if (!p.WaitForExit(2500)) { try { p.Kill(); } catch { } try { p.WaitForExit(2000); } catch { } }
+                            break;
+                        }
+                        Thread.Sleep(150);
+                    }
+                }
+                catch { polling = true; }
+            }
+
+            if (polling)
+            {
+                // 拿不到进程句柄时（某些壳启动的程序）：看文件是否被占用，占用结束后视为关闭
+                bool seenLocked = false;
+                DateTime start = DateTime.Now;
+                while (true)
+                {
+                    bool locked = IsFileLocked(plainPath);
+                    if (locked) seenLocked = true;
+                    if (seenLocked && !locked) break;
+                    if (lockRequested) break;
+                    if (!seenLocked && (DateTime.Now - start).TotalSeconds > 120) break;
+                    Thread.Sleep(250);
+                }
+            }
+
+            WaitReleased(plainPath, 15000);
+            RelockNow(null);
+        }
+
+        private static bool IsFileLocked(string path)
+        {
+            if (!File.Exists(path)) return false;
+            try
+            {
+                using (FileStream fs = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) { }
+                return false;
+            }
+            catch (FileNotFoundException) { return false; }
+            catch (DirectoryNotFoundException) { return false; }
+            catch (IOException) { return true; }
+            catch (UnauthorizedAccessException) { return true; }
+        }
+
+        private static void WaitReleased(string path, int ms)
+        {
+            DateTime end = DateTime.Now.AddMilliseconds(ms);
+            while (DateTime.Now < end && IsFileLocked(path)) Thread.Sleep(200);
+        }
+
+        // 重新加密回原来的 .KC / .KFC 文件（原地覆盖，后缀不变），然后删除临时明文
+        private void RelockNow(string launchErr)
+        {
+            stage = 3;
+            string err = launchErr;
+            bool ok = false;
+            try
+            {
+                if (File.Exists(plainPath))
+                {
+                    byte flags = TempUnlock.ReadFlags(encPath);
+                    bool hide = (flags & 1) != 0;
+                    string dir = Path.GetDirectoryName(encPath);
+                    string tmp = Path.Combine(dir, ".kclock_" + Process.GetCurrentProcess().Id.ToString() + "_" + DateTime.Now.Ticks.ToString() + ".tmp");
+                    Crypto.EncryptFile(plainPath, tmp, password, hide, null);
+                    if (File.Exists(encPath)) File.Replace(tmp, encPath, null, true);
+                    else File.Move(tmp, encPath);
+                }
+                ok = true;
+            }
+            catch (Exception ex)
+            {
+                err = ex.Message;
+                ok = false;
+            }
+
+            if (ok)
+            {
+                try { if (File.Exists(plainPath)) File.Delete(plainPath); } catch { }
+                CleanupDir(sessionDir);
+            }
+            else
+            {
+                // 上锁失败：保留明文并把位置告诉用户，绝不悄悄删掉解密结果
+                try { if (File.Exists(plainPath)) File.Delete(plainPath); } catch { }
+            }
+
+            try { Invoke((MethodInvoker)delegate { FinishLock(ok, err); }); }
+            catch { }
+        }
+
+        private void FinishLock(bool ok, string err)
+        {
+            stage = 4;
+            btnOk.Enabled = true;
+            btnOk.Text = "关闭";
+            if (ok)
+            {
+                lblMsg.ForeColor = Color.FromArgb(120, 230, 150);
+                lblMsg.Text = "已重新加密上锁 ✓\n" + Path.GetFileName(encPath);
+                closeTimer.Start();
+            }
+            else
+            {
+                lblMsg.ForeColor = Color.FromArgb(255, 150, 120);
+                lblMsg.Text = "重新上锁失败：" + err;
+                MessageBox.Show(this,
+                    "重新上锁失败：\n" + err + "\n\n解密出来的明文没有被删除，仍在：\n" + plainPath +
+                    "\n\n请先用 KC-Key 把它重新加密，再手动删除这个明文文件。", "KC-Key", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+        }
+
+        protected override void OnFormClosing(FormClosingEventArgs e)
+        {
+            if (stage == 0) { base.OnFormClosing(e); return; }
+            if (stage == 1 || stage == 3)
+            {
+                e.Cancel = true;
+                return;
+            }
+            if (stage == 2)
+            {
+                // 直接关掉这个框 = 立即上锁
+                e.Cancel = true;
+                if (!lockRequested)
+                {
+                    lockRequested = true;
+                    btnOk.Enabled = false;
+                    btnOk.Text = "正在上锁…";
+                    lblMsg.ForeColor = Color.FromArgb(255, 196, 0);
+                    lblMsg.Text = "正在关闭查看器并重新加密…";
+                }
+                return;
+            }
+            base.OnFormClosing(e);
+        }
+    }
+
     // ================= 右键菜单 =================
     internal static class ShellMenu
     {
@@ -910,10 +1544,17 @@ namespace KCKey
                 using (Microsoft.Win32.RegistryKey c = k.CreateSubKey("DefaultIcon"))
                     c.SetValue("", q);
                 using (Microsoft.Win32.RegistryKey c = k.CreateSubKey(@"shell\open\command"))
-                    c.SetValue("", q + " -decrypt \"%1\"");
+                    c.SetValue("", q + " -open \"%1\"");
+                using (Microsoft.Win32.RegistryKey c = k.CreateSubKey(@"shell\KCKeyOpen"))
+                {
+                    c.SetValue("", "KC 解锁打开（关闭后自动上锁）");
+                    c.SetValue("Icon", q);
+                    using (Microsoft.Win32.RegistryKey cc = c.CreateSubKey("command"))
+                        cc.SetValue("", q + " -open \"%1\"");
+                }
                 using (Microsoft.Win32.RegistryKey c = k.CreateSubKey(@"shell\KCKeyDecrypt"))
                 {
-                    c.SetValue("", "KC 解密");
+                    c.SetValue("", "KC 解密（还原为原文件）");
                     c.SetValue("Icon", q);
                     using (Microsoft.Win32.RegistryKey cc = c.CreateSubKey("command"))
                         cc.SetValue("", q + " -decrypt \"%1\"");
@@ -964,7 +1605,25 @@ namespace KCKey
                         ShellMenu.Register(args.Length >= 2 ? args[1] : Application.ExecutablePath);
                         return;
                     }
+                    if (a0 == "--which-viewer")
+                    {
+                        File.WriteAllText(Path.Combine(Path.GetTempPath(), "kc_viewer.txt"), TempUnlock.FindOmniView() ?? "none", Encoding.UTF8);
+                        return;
+                    }
                     if (a0 == "--unregister") { ShellMenu.Unregister(); return; }
+
+                    // 双击 .KC / .KFC：只输一次密码 → 打开 → 关闭查看器后自动重新上锁
+                    if (a0 == "-open" && args.Length >= 2)
+                    {
+                        if (!Crypto.LooksEncrypted(args[1]))
+                        {
+                            Application.Run(new MainForm(new string[] { args[1] }, true));
+                            return;
+                        }
+                        TempUnlock.CleanupStale();
+                        Application.Run(new UnlockForm(args[1]));
+                        return;
+                    }
 
                     if ((a0 == "-encrypt" || a0 == "-decrypt") && args.Length >= 2)
                     {
