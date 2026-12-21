@@ -4,6 +4,8 @@
 
 单文件 exe（约 30 KB），零依赖、不联网、无后台进程、不创建任何快捷方式。
 
+官网：https://kc-key.pages.dev/ （源码在 `website/`，Cloudflare Pages 托管）
+
 ![界面](docs/screenshot.png)
 
 ## 特性
