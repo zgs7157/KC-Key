@@ -1583,6 +1583,253 @@ namespace KCKey
         }
     }
 
+    // 启动选择框：每次无参数打开 KC-Key 都先弹出，让用户选「图形化界面版」或「命令行版（KC CLI）」
+    internal class LauncherForm : Form
+    {
+        private static readonly Color Bg = Color.FromArgb(23, 24, 26);
+        private static readonly Color PanelBg = Color.FromArgb(34, 36, 40);
+        private static readonly Color PanelHover = Color.FromArgb(48, 51, 58);
+        private static readonly Color Red = Color.FromArgb(228, 0, 43);
+        private static readonly Color RedHover = Color.FromArgb(250, 24, 68);
+        private static readonly Color Fg = Color.FromArgb(238, 238, 238);
+        private static readonly Color FgDim = Color.FromArgb(150, 152, 158);
+
+        public string Choice = null;   // "gui" 图形化界面版 / "cli" 命令行版；null = 直接关闭退出
+        public bool UseCmd = false;
+
+        private Button btnGui;
+        private Button btnCli;
+        private CheckBox chkCmd;
+        private Label lblCliStatus;
+        private string kcPath;
+
+        public LauncherForm()
+        {
+            Text = "KC-Key 启动方式";
+            AutoScaleMode = AutoScaleMode.Dpi;
+            AutoScaleDimensions = new SizeF(96F, 96F);
+            ClientSize = new Size(460, 376);
+            FormBorderStyle = FormBorderStyle.FixedSingle;
+            MaximizeBox = false;
+            MinimizeBox = false;
+            StartPosition = FormStartPosition.CenterScreen;
+            BackColor = Bg;
+            ForeColor = Fg;
+            Font = new Font("Microsoft YaHei UI", 9F);
+            try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
+            kcPath = FindKc();
+            BuildUi();
+            KeyPreview = true;
+            KeyDown += delegate (object s, KeyEventArgs e)
+            {
+                if (e.KeyCode == Keys.Escape) { Choice = null; Close(); }
+                else if (e.KeyCode == Keys.Enter && !(ActiveControl is Button)) { e.SuppressKeyPress = true; ChooseGui(); }
+            };
+        }
+
+        // 查找 kc.exe：KC-Key 同目录 → 同级 KC-CLI 目录 → D:\APP\KC-CLI → PATH
+        public static string FindKc()
+        {
+            string dir = Path.GetDirectoryName(Application.ExecutablePath) ?? "";
+            string parent = Path.GetDirectoryName(dir) ?? "";
+            List<string> cands = new List<string>();
+            cands.Add(Path.Combine(dir, "kc.exe"));
+            cands.Add(Path.Combine(Path.Combine(parent, "KC-CLI"), "kc.exe"));
+            cands.Add(@"D:\APP\KC-CLI\kc.exe");
+            foreach (string c in cands)
+            {
+                try { if (c.Length > 0 && File.Exists(c)) return Path.GetFullPath(c); } catch { }
+            }
+            try
+            {
+                string pathEnv = Environment.GetEnvironmentVariable("PATH") ?? "";
+                foreach (string raw in pathEnv.Split(';'))
+                {
+                    string d = raw.Trim().Trim('"');
+                    if (d.Length == 0) continue;
+                    try
+                    {
+                        string p = Path.Combine(d, "kc.exe");
+                        if (File.Exists(p)) return Path.GetFullPath(p);
+                    }
+                    catch { }
+                }
+            }
+            catch { }
+            return null;
+        }
+
+        private void BuildUi()
+        {
+            Panel head = new Panel();
+            head.Dock = DockStyle.Top;
+            head.Height = 66;
+            head.BackColor = Red;
+            Controls.Add(head);
+
+            Label t1 = new Label();
+            t1.Text = "KC-Key";
+            t1.Font = new Font("Microsoft YaHei UI", 18F, FontStyle.Bold);
+            t1.ForeColor = Color.White;
+            t1.AutoSize = true;
+            t1.Location = new Point(18, 8);
+            head.Controls.Add(t1);
+
+            Label t2 = new Label();
+            t2.Text = "文件加密 · 请选择本次要使用的版本";
+            t2.Font = new Font("Microsoft YaHei UI", 8.5F);
+            t2.ForeColor = Color.FromArgb(255, 220, 226);
+            t2.AutoSize = true;
+            t2.Location = new Point(20, 43);
+            head.Controls.Add(t2);
+
+            // 1. 图形化界面版
+            btnGui = MakeBigButton("图形化界面版", Red, Color.White);
+            btnGui.Location = new Point(22, 84);
+            btnGui.MouseEnter += delegate { btnGui.BackColor = RedHover; };
+            btnGui.MouseLeave += delegate { btnGui.BackColor = Red; };
+            btnGui.Click += delegate { ChooseGui(); };
+            Controls.Add(btnGui);
+
+            Label d1 = new Label();
+            d1.Text = "窗口界面：拖拽文件，加密 / 解密 / 生成强密码";
+            d1.ForeColor = FgDim;
+            d1.Font = new Font("Microsoft YaHei UI", 8.5F);
+            d1.AutoSize = true;
+            d1.Location = new Point(24, 146);
+            Controls.Add(d1);
+
+            // 2. 命令行版（KC CLI）
+            btnCli = MakeBigButton("命令行版（KC CLI）", PanelBg, Fg);
+            btnCli.Location = new Point(22, 182);
+            btnCli.MouseEnter += delegate { btnCli.BackColor = PanelHover; };
+            btnCli.MouseLeave += delegate { btnCli.BackColor = PanelBg; };
+            btnCli.Click += delegate { ChooseCli(); };
+            Controls.Add(btnCli);
+
+            Label d2 = new Label();
+            d2.Text = "在终端里用 kc 命令，同时支持 Windows CMD 与 PowerShell";
+            d2.ForeColor = FgDim;
+            d2.Font = new Font("Microsoft YaHei UI", 8.5F);
+            d2.AutoSize = true;
+            d2.Location = new Point(24, 244);
+            Controls.Add(d2);
+
+            lblCliStatus = new Label();
+            lblCliStatus.AutoSize = false;
+            lblCliStatus.AutoEllipsis = true;
+            lblCliStatus.Location = new Point(24, 266);
+            lblCliStatus.Size = new Size(414, 20);
+            lblCliStatus.Font = new Font("Microsoft YaHei UI", 8.5F);
+            if (!string.IsNullOrEmpty(kcPath))
+            {
+                lblCliStatus.Text = "已找到 kc.exe：" + kcPath;
+                lblCliStatus.ForeColor = Color.FromArgb(120, 200, 140);
+            }
+            else
+            {
+                lblCliStatus.Text = "未找到 kc.exe —— 请放到 KC-Key 同目录，或从 GitHub 下载 KC CLI";
+                lblCliStatus.ForeColor = Color.FromArgb(255, 170, 110);
+            }
+            Controls.Add(lblCliStatus);
+
+            chkCmd = new CheckBox();
+            chkCmd.Text = "命令行版用 CMD 打开（不勾选 = PowerShell）";
+            chkCmd.ForeColor = FgDim;
+            chkCmd.Font = new Font("Microsoft YaHei UI", 8.5F);
+            chkCmd.AutoSize = true;
+            chkCmd.Location = new Point(24, 294);
+            Controls.Add(chkCmd);
+
+            LinkLabel lnk = new LinkLabel();
+            lnk.Text = "KC CLI 仓库：github.com/zgs7157/KC-CLI →";
+            lnk.LinkColor = FgDim;
+            lnk.ActiveLinkColor = Color.White;
+            lnk.VisitedLinkColor = FgDim;
+            lnk.Font = new Font("Microsoft YaHei UI", 8.5F);
+            lnk.AutoSize = true;
+            lnk.Location = new Point(24, 334);
+            lnk.LinkClicked += delegate
+            {
+                try { Process.Start(new ProcessStartInfo("https://github.com/zgs7157/KC-CLI") { UseShellExecute = true }); }
+                catch { }
+            };
+            Controls.Add(lnk);
+
+            Label tip = new Label();
+            tip.Text = "Esc 退出";
+            tip.ForeColor = Color.FromArgb(100, 102, 108);
+            tip.Font = new Font("Microsoft YaHei UI", 8.5F);
+            tip.AutoSize = true;
+            tip.Location = new Point(392, 334);
+            Controls.Add(tip);
+        }
+
+        private static Button MakeBigButton(string text, Color back, Color fore)
+        {
+            Button b = new Button();
+            b.Text = text;
+            b.Font = new Font("Microsoft YaHei UI", 12.5F, FontStyle.Bold);
+            b.BackColor = back;
+            b.ForeColor = fore;
+            b.FlatStyle = FlatStyle.Flat;
+            b.FlatAppearance.BorderSize = 0;
+            b.FlatAppearance.MouseOverBackColor = back;
+            b.FlatAppearance.MouseDownBackColor = back;
+            b.Cursor = Cursors.Hand;
+            b.Location = new Point(22, 84);
+            b.Size = new Size(416, 56);
+            b.TabStop = true;
+            return b;
+        }
+
+        private void ChooseGui()
+        {
+            Choice = "gui";
+            Close();
+        }
+
+        private void ChooseCli()
+        {
+            if (string.IsNullOrEmpty(kcPath) || !File.Exists(kcPath))
+            {
+                kcPath = FindKc();
+                if (string.IsNullOrEmpty(kcPath))
+                {
+                    lblCliStatus.ForeColor = Color.FromArgb(255, 170, 110);
+                    lblCliStatus.Text = "未找到 kc.exe —— 请放到 KC-Key 同目录，或从 GitHub 下载 KC CLI";
+                    return;
+                }
+                lblCliStatus.ForeColor = Color.FromArgb(120, 200, 140);
+                lblCliStatus.Text = "已找到 kc.exe：" + kcPath;
+            }
+            UseCmd = chkCmd.Checked;
+            Choice = "cli";
+            Close();
+        }
+
+        // 在新终端窗口里打开 KC CLI 交互模式
+        public static void LaunchCli(string kc, bool useCmd)
+        {
+            string cwd = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            if (string.IsNullOrEmpty(cwd)) cwd = Path.GetDirectoryName(kc);
+            ProcessStartInfo psi;
+            if (useCmd)
+            {
+                // cmd /k：先改标题，再运行 kc.exe；""..."" 防止带空格的路径被拆开
+                psi = new ProcessStartInfo("cmd.exe", "/k title KC CLI & \"\"" + kc + "\"\"");
+            }
+            else
+            {
+                // Windows PowerShell 5.1：设窗口标题后运行 kc.exe；单引号包裹路径
+                psi = new ProcessStartInfo("powershell.exe", "-NoLogo -NoExit -Command \"$Host.UI.RawUI.WindowTitle='KC CLI'; & '" + kc.Replace("'", "''") + "'\"");
+            }
+            psi.WorkingDirectory = cwd;
+            psi.UseShellExecute = false;
+            Process.Start(psi);
+        }
+    }
+
     // ================= 入口 =================
     internal static class Program
     {
@@ -1631,7 +1878,31 @@ namespace KCKey
                         return;
                     }
                 }
-                Application.Run(new MainForm(null, false));
+                // 无参数启动：先弹启动方式选择框（每次打开都会问，不记住）
+                string choice;
+                bool useCmd;
+                using (LauncherForm lf = new LauncherForm())
+                {
+                    Application.Run(lf);
+                    choice = lf.Choice;
+                    useCmd = lf.UseCmd;
+                }
+                if (choice == "gui")
+                {
+                    Application.Run(new MainForm(null, false));
+                }
+                else if (choice == "cli")
+                {
+                    string kc = LauncherForm.FindKc();
+                    if (string.IsNullOrEmpty(kc))
+                    {
+                        MessageBox.Show("未找到 kc.exe。\n\n请把 kc.exe 放到 KC-Key 同目录，或从 GitHub 下载 KC CLI：\nhttps://github.com/zgs7157/KC-CLI/releases", "KC-Key", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    }
+                    else
+                    {
+                        LauncherForm.LaunchCli(kc, useCmd);
+                    }
+                }
             }
             catch (Exception ex)
             {

@@ -2,7 +2,7 @@
 
 一个给文件加密码的 Windows 小工具。加密后文件后缀变成 **`.KC`**（旧版 `.KFC` 加密包同样能解开），解密必须输入原来的密码，密码不存明文，只以哈希参与运算。
 
-单文件 exe（约 30 KB），零依赖、不联网、无后台进程、不创建任何快捷方式。
+单文件 exe（约 50 KB），零依赖、不联网、无后台进程、不创建任何快捷方式；安装包附带命令行版 **KC CLI**（`kc.exe`，独立仓库 [zgs7157/KC-CLI](https://github.com/zgs7157/KC-CLI)）。
 
 官网：https://kc-key.pages.dev/ （源码在 `website/`，Cloudflare Pages 托管）
 
@@ -10,6 +10,8 @@
 
 ## 特性
 
+- **启动选择框**：每次打开 KC-Key 都会先弹出选择框——「图形化界面版」或「命令行版（KC CLI）」，不记住、每次都问；命令行版可选 PowerShell 或 CMD 终端
+- **命令行版 KC CLI**：独立仓库 [zgs7157/KC-CLI](https://github.com/zgs7157/KC-CLI)，`kc.exe` 单文件控制台程序，Windows CMD 与 PowerShell 通用，与 KC-Key 同一加密格式、双向互通
 - **AES-256 加密**：文件内容整段加密，改后缀 / 删后缀都看不到原文
 - **密码即钥匙**：`PBKDF2-HMAC-SHA256`（150,000 次迭代）把密码算成密钥，文件里只留 8 字节校验值，不存密码本身
 - **防篡改**：尾部 `HMAC-SHA256` 覆盖文件头与全部密文，改动一个字节直接拒绝解密
@@ -24,18 +26,20 @@
 
 ## 下载与安装
 
-在 [Releases](https://github.com/zgs7157/KC-Key/releases) 下载 `KC-Key_Setup_v1.2.0.exe`：
+在 [Releases](https://github.com/zgs7157/KC-Key/releases) 下载 `KC-Key_Setup_v1.3.0.exe`：
 
-1. 双击安装，默认装到 `D:\APP\KC-Key`（没有 D 盘时自行改路径）
+1. 双击安装，默认装到 `D:\APP\KC-Key`（没有 D 盘时自行改路径）；`kc.exe` 会一起装进同目录
 2. 安装过程自动注册右键菜单和 `.KC` / `.KFC` 文件关联，**不创建桌面 / 开始菜单快捷方式**
 3. 卸载：设置 → 应用 → 「KC-Key 文件加密」卸载，右键菜单与文件关联一并清除
 
-不想装也行：直接拿仓库里的 `KCKey.exe` 跑，绿色版功能完全一样（右键菜单需要在界面里点「注册右键菜单」）。
+不想装也行：直接拿仓库里的 `KCKey.exe` + `kc.exe` 跑，绿色版功能完全一样（右键菜单需要在界面里点「注册右键菜单」）。
 
 ## 使用
 
-1. 双击 `KCKey.exe`
-2. 选「加密文件 → .KFC」，把文件或文件夹拖进列表
+1. 双击 `KCKey.exe`，先弹出**启动方式选择框**，选择本次要用的版本（每次打开都会问）：
+   - **图形化界面版** → 进入加密 / 解密主界面
+   - **命令行版（KC CLI）** → 打开终端运行 `kc.exe` 交互模式；不勾选「用 CMD 打开」时是 PowerShell，勾选则为 CMD
+2. 图形化界面里选「加密文件 → .KC」，把文件或文件夹拖进列表
 3. 输入密码（两次），可点「随机」生成 18 位强密码
 4. 点「开始加密」→ 得到一个 `原文件名.KC`
 
@@ -56,6 +60,34 @@ KCKey.exe --register [exe路径]                注册右键菜单与 .KC/.KFC �
 KCKey.exe --unregister                      注销右键菜单与关联
 KCKey.exe --selftest                        自检（加解密往返 / 错密码 / 篡改检测 / 旧 .KFC 兼容）
 ```
+
+## 命令行版 KC CLI（独立仓库）
+
+命令行版已独立成仓库 [zgs7157/KC-CLI](https://github.com/zgs7157/KC-CLI)，程序是 `kc.exe`（与 KC-Key 同目录，安装包已自带）。Windows CMD 与 PowerShell 通用：
+
+```
+kc enc <文件或文件夹...> [-p 密码] [-o 输出] [--hide] [--delete]   加密为 .KC（--hide 隐藏原名，--delete 删源文件）
+kc dec <文件.KC|.KFC...> [-p 密码] [-o 输出目录] [--delete]       解密还原（.KC / .KFC 都认）
+kc open <文件.KC|.KFC> [-p 密码] [--viewer exe]                  临时解锁：打开 → 关闭查看器后自动重新加密上锁
+kc info <文件...>                                          查看加密文件头（不需要密码）
+kc gen [长度]                                              生成随机强密码
+kc selftest                                                自检
+kc [shell]                                                 进入 kc> 交互模式；kc help 查看帮助
+```
+
+```powershell
+# PowerShell
+.\kc.exe enc "D:\docs\报告.docx" -p 'My#Pass123'
+.\kc.exe dec "D:\docs\报告.docx.KC" -p 'My#Pass123' -o D:\out
+```
+
+```cmd
+:: CMD
+kc enc "D:\docs\报告.docx" -p My#Pass123
+kc open "D:\docs\报告.docx.KC"
+```
+
+命令行版查找顺序：KC-Key 同目录 → 同级 `KC-CLI` 目录 → `D:\APP\KC-CLI\kc.exe` → `PATH`。
 
 ## 加密格式
 
@@ -108,6 +140,16 @@ pwdCheck = SHA256(encKey)[0:8]        // 仅用于快速判断密码是否正确
 GNU General Public License v3.0，详见 [LICENSE](LICENSE)。
 
 ## 更新日志
+
+### v1.3.0
+
+新增功能：
+
+- 新增启动方式选择框：每次打开 KC-Key（无参数启动）都会先弹出，可选择「图形化界面版」或「命令行版（KC CLI）」，每次都会询问、不记住选择
+- 命令行版在新终端窗口中运行 `kc.exe` 交互模式，可选择 PowerShell（默认）或 CMD 打开
+- 安装包内置命令行版 `kc.exe`（KC CLI v1.0.0）；未安装安装包时依次在 KC-Key 同目录、`KC-CLI` 目录、`D:\APP\KC-CLI`、`PATH` 中查找
+- 启动框内显示 `kc.exe` 的实际路径，并提供 KC CLI 仓库链接
+- 命令行版独立成仓库 [zgs7157/KC-CLI](https://github.com/zgs7157/KC-CLI)，与 KC-Key 加密格式双向互通
 
 ### v1.2.0
 
