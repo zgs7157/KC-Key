@@ -1,9 +1,9 @@
-﻿; KC-Key 安装脚本（Inno Setup 6）
+; KC-Key 安装脚本（Inno Setup 6）
 ; 编译：ISCC.exe installer\KCKey_Setup.iss
 ; 特点：默认装到 D 盘、不创建任何快捷方式、自动注册右键菜单、卸载干净
 
 #define AppName "KC-Key 文件加密"
-#define AppVer "1.3.0"
+#define AppVer "1.3.1"
 #define AppExe "KCKey.exe"
 #define AppPub "zgs7157"
 #define AppURL "https://github.com/zgs7157/KC-Key"
@@ -48,6 +48,7 @@ cn.LaunchApp=立即启动 KC-Key
 [Files]
 Source: "..\KCKey.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\kc.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\kcterm.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\使用说明.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\README.md"; DestDir: "{app}"; Flags: ignoreversion

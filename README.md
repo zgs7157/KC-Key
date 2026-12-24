@@ -10,7 +10,7 @@
 
 ## 特性
 
-- **启动选择框**：每次打开 KC-Key 都会先弹出选择框——「图形化界面版」或「命令行版（KC CLI）」，不记住、每次都问；命令行版可选 PowerShell 或 CMD 终端
+- **启动选择框**：每次打开 KC-Key 都会先弹出选择框——「图形化界面版」或「命令行版（KC CLI）」，不记住、每次都问；命令行版打开自带的 **KC CLI 终端**（自研终端，不经过 cmd / PowerShell）
 - **命令行版 KC CLI**：独立仓库 [zgs7157/KC-CLI](https://github.com/zgs7157/KC-CLI)，`kc.exe` 单文件控制台程序，Windows CMD 与 PowerShell 通用，与 KC-Key 同一加密格式、双向互通
 - **AES-256 加密**：文件内容整段加密，改后缀 / 删后缀都看不到原文
 - **密码即钥匙**：`PBKDF2-HMAC-SHA256`（150,000 次迭代）把密码算成密钥，文件里只留 8 字节校验值，不存密码本身
@@ -38,7 +38,7 @@
 
 1. 双击 `KCKey.exe`，先弹出**启动方式选择框**，选择本次要用的版本（每次打开都会问）：
    - **图形化界面版** → 进入加密 / 解密主界面
-   - **命令行版（KC CLI）** → 打开终端运行 `kc.exe` 交互模式；不勾选「用 CMD 打开」时是 PowerShell，勾选则为 CMD
+   - **命令行版（KC CLI 终端）** → 直接打开自带的 `kcterm.exe` 终端窗口，里面敲 `kc` 的子命令；不用 cmd，也不用 PowerShell
 2. 图形化界面里选「加密文件 → .KC」，把文件或文件夹拖进列表
 3. 输入密码（两次），可点「随机」生成 18 位强密码
 4. 点「开始加密」→ 得到一个 `原文件名.KC`
@@ -87,7 +87,7 @@ kc enc "D:\docs\报告.docx" -p My#Pass123
 kc open "D:\docs\报告.docx.KC"
 ```
 
-命令行版查找顺序：KC-Key 同目录 → 同级 `KC-CLI` 目录 → `D:\APP\KC-CLI\kc.exe` → `PATH`。
+终端查找顺序：KC-Key 同目录 `kcterm.exe` → 同级 `KC-CLI\kcterm.exe` → `D:\APP\KC-CLI\kcterm.exe` → `PATH`。文件关联（双击 .KC 解密）仍走 `kc.exe`。
 
 ## 加密格式
 
@@ -146,7 +146,7 @@ GNU General Public License v3.0，详见 [LICENSE](LICENSE)。
 新增功能：
 
 - 新增启动方式选择框：每次打开 KC-Key（无参数启动）都会先弹出，可选择「图形化界面版」或「命令行版（KC CLI）」，每次都会询问、不记住选择
-- 命令行版在新终端窗口中运行 `kc.exe` 交互模式，可选择 PowerShell（默认）或 CMD 打开
+- 命令行版改为打开自带的 KC CLI 终端（`kcterm.exe`，自研终端，不依赖 cmd / PowerShell）
 - 安装包内置命令行版 `kc.exe`（KC CLI v1.0.0）；未安装安装包时依次在 KC-Key 同目录、`KC-CLI` 目录、`D:\APP\KC-CLI`、`PATH` 中查找
 - 启动框内显示 `kc.exe` 的实际路径，并提供 KC CLI 仓库链接
 - 命令行版独立成仓库 [zgs7157/KC-CLI](https://github.com/zgs7157/KC-CLI)，与 KC-Key 加密格式双向互通

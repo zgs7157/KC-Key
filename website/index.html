@@ -317,7 +317,7 @@ footer{border-top:1px solid var(--line);padding:34px 0 44px;color:var(--dim2);fo
       <b>PBKDF2-HMAC-SHA256</b>（15 万次迭代）把密码算成密钥，文件里不存密码。
       加密后后缀变成 <code>.KC</code>，旧版 <code>.KFC</code> 一样能解。
       <b>双击只输一次密码</b>就能打开，<b>关闭查看器后自动重新上锁</b>，还能联动 OmniView。
-      每次打开先弹<b>启动选择框</b>：图形化界面版，或命令行版 <b>KC CLI</b>（CMD / PowerShell 通用）。
+      每次打开先弹<b>启动选择框</b>：图形化界面版，或命令行版 <b>KC CLI</b>——自带终端窗口，不用 cmd，也不用 PowerShell。
     </p>
     <div class="cta-row">
       <a class="btn btn-primary btn-big" href="https://github.com/zgs7157/KC-Key/releases/download/v1.3.0/KC-Key_Setup_v1.3.0.exe" target="_blank" rel="noopener">
@@ -451,7 +451,7 @@ footer{border-top:1px solid var(--line);padding:34px 0 44px;color:var(--dim2);fo
       <div class="feat reveal">
         <div class="ic"><svg viewBox="0 0 24 24"><path d="M4 6h16v2H4V6zm0 5h16v2H4v-2zm0 5h10v2H4v-2z"/></svg></div>
         <h3>启动选择框</h3>
-        <p>每次打开 KC-Key 都会先弹出选择框：「图形化界面版」或「命令行版（KC CLI）」，每次都询问、不记住选择。</p>
+        <p>每次打开 KC-Key 都会先弹出选择框：「图形化界面版」或「命令行版（KC CLI 终端）」，每次都询问、不记住选择。</p>
       </div>
       <div class="feat reveal">
         <div class="ic"><svg viewBox="0 0 24 24"><path d="M20 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 14H4V8h16v10zm-9-2h2v-2h-2v2zm0-4h2V8h-2v4z"/></svg></div>
@@ -594,7 +594,7 @@ pwdCheck = SHA256(encKey)[0:8]   <span class="c">// 只用来快速判断密码�
         <h4>新增功能</h4>
         <ul>
           <li>新增启动方式选择框：每次打开 KC-Key（无参数启动）都会先弹出，可选择「图形化界面版」或「命令行版（KC CLI）」，每次都询问、不记住选择</li>
-          <li>命令行版在新终端窗口中运行 kc.exe 交互模式，可选择 PowerShell（默认）或 CMD 打开</li>
+          <li>命令行版改为打开自带的 KC CLI 终端（kcterm.exe，自研终端，不依赖 cmd / PowerShell）</li>
           <li>安装包内置命令行版 kc.exe（KC CLI v1.0.0）；未安装安装包时依次在 KC-Key 同目录、KC-CLI 目录、D:\APP\KC-CLI、PATH 中查找</li>
           <li>启动框内显示 kc.exe 的实际路径，并提供 KC CLI 仓库链接</li>
           <li>命令行版独立成仓库 zgs7157/KC-CLI，与 KC-Key 加密格式双向互通</li>

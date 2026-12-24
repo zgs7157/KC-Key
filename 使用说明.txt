@@ -1,4 +1,4 @@
-﻿KC-Key 使用说明
+KC-Key 使用说明
 ================
 版本 1.3 · 单文件绿色版 / 安装包 · 无需额外运行库（系统自带的 .NET Framework 就够）
 
@@ -9,7 +9,7 @@
 · 同时兼容旧版 .KFC：两个后缀是同一格式，老文件不用改名、不用重新加密，直接解
 · 解密必须输入当初的密码，输错就解不开
 · 密码不存明文，只用哈希（PBKDF2-SHA256，15 万次迭代）算成密钥
-· 自带命令行版 KC CLI（kc.exe，独立仓库 github.com/zgs7157/KC-CLI），CMD 与 PowerShell 都能用
+· 自带命令行版 KC CLI（kc.exe，独立仓库 github.com/zgs7157/KC-CLI），CMD 与 PowerShell 都能用；另有自带终端 kcterm.exe（不经过 cmd / PowerShell）
 
 二、文件位置
 ------------
@@ -24,8 +24,8 @@ D:\APP\KC-Key\kc.ico        图标
 ----------
 1. 双击 KCKey.exe，先弹出「启动方式选择框」，每次打开都会问：
    · 图形化界面版 —— 进入下面的加密 / 解密界面；
-   · 命令行版（KC CLI）—— 在新终端窗口里运行 kc.exe 交互模式（kc> 提示符）。
-     不勾选「用 CMD 打开」= PowerShell（默认）；勾选 = CMD。
+   · 命令行版（KC CLI 终端）—— 直接打开自带的 KC CLI 终端（kcterm.exe），
+     这是一个自研终端窗口，不用 cmd，也不用 PowerShell，进去就能敲命令。
      框内会显示找到的 kc.exe 路径；找不到时请把 kc.exe 放到 KC-Key 同目录。
    ※ 双击 .KC / .KFC 文件（-open 入口）和右键菜单不会经过这个选择框，直接进解锁小窗。
 2. 选「加密文件 → .KC」，把文件（或整个文件夹，会自动展开里面所有文件）
